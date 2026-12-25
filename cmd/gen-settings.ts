@@ -812,6 +812,7 @@ const customAI: Field[] = [
     "",
     "API key stored in this file. Provide a key here or in the variable named by ApiKeyEnv. Crash report settings omit this field",
   ).secret(),
+  field("UseCredentialManager", Bool, false, "use the Windows credential saved for this API endpoint").internal(),
   field("Model", Str, "", "model ID accepted by the provider"),
   field("Models", Str, "", "additional model IDs, comma-separated"),
   field(
@@ -823,7 +824,16 @@ const customAI: Field[] = [
   field("BgColor", Color, "#ffffff", "background color of the custom AI chat panel"),
 ];
 
+// Built-in API providers use the same settings type as Custom AI.
+const deepSeek: Field[] = [
+  field("BaseURL", Str, "https://api.deepseek.com", "DeepSeek API base URL"),
+  field("Model", Str, "deepseek-flash", "DeepSeek model"),
+  field("IncludeCurrentPage", Bool, false, "send the current page text with each chat message"),
+  field("UseCredentialManager", Bool, false, "use the Windows credential saved for this API endpoint").internal(),
+];
+
 const aiChat: Field[] = [
+  field("LastProvider", Str, "", "last provider selected in the chat panel").internal(),
   field("FontName", Str, "", "font of the chat messages; empty uses Segoe UI"),
   field("FontSize", Int, 0, "font size of the chat messages in pixels; 0 means the default (13)"),
   field(
@@ -2541,6 +2551,8 @@ const globalPrefs: Field[] = [
   emptyLine(),
   struct("CustomAI", customAI, "settings for an OpenAI-compatible Chat Completions provider").ver("3.7"),
   emptyLine(),
+  struct("DeepSeek", deepSeek, "DeepSeek translation and chat settings").structName("CustomAI").ver("3.7"),
+  emptyLine(),
   struct("AIChat", aiChat, "appearance of the AI chat sidebar, shared by all backends").ver("3.7"),
   emptyLine(),
   field(
@@ -2567,9 +2579,9 @@ const globalPrefs: Field[] = [
     "TranslateEngine",
     Str,
     "",
-    "remembered engine for Translate Selection: Google, DeepL, Grok Build, Claude Code, OpenAI Codex, Antigravity or Custom AI. Custom AI sends the selected text to the provider set in CustomAI",
+    "remembered engine for Translate Selection: Google, DeepL, Grok Build, Claude Code, OpenAI Codex, Antigravity, DeepSeek or Custom AI. Custom AI sends the selected text to the provider set in CustomAI",
   )
-    .enum(["Google", "DeepL", "Grok Build", "Claude Code", "OpenAI Codex", "Antigravity", "Custom AI"])
+    .enum(["Google", "DeepL", "Grok Build", "Claude Code", "OpenAI Codex", "Antigravity", "DeepSeek", "Custom AI"])
     .emptyMeans("the first available engine")
     .internal()
     .ver("3.7"),
@@ -2811,6 +2823,7 @@ const globalPrefsLayout = [
   "CodexBuild",
   "AntiGravity",
   "CustomAI",
+  "DeepSeek",
   "AIChat",
   "EBookUI",
   "ComicBookUI",

@@ -224,8 +224,16 @@ CustomAI [
 	Name = Custom AI
 	AllowInsecureHTTP = false
 	ApiKeyEnv = CUSTOM_AI_API_KEY
+	UseCredentialManager = false
 	IncludeCurrentPage = false
 	BgColor = #ffffff
+]
+
+DeepSeek [
+	BaseURL = https://api.deepseek.com
+	Model = deepseek-flash
+	IncludeCurrentPage = false
+	UseCredentialManager = false
 ]
 
 AIChat [

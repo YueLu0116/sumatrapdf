@@ -609,8 +609,13 @@ CommandVisibility GetCommandVisibility(int cmdId, const AppCommandCtx& ctx, Comm
         return CommandVisibility::Hide;
     }
 
+#if !OS_WIN || defined(SUMATRA_NG)
+    if (cmdId == CmdAIChatWithDeepSeek) {
+        return CommandVisibility::Hide;
+    }
+#endif
     if (cmdId == CmdAIChatWithClaudeCode || cmdId == CmdAIChatWithGrokBuild || cmdId == CmdAIChatWithOpenAICodex ||
-        cmdId == CmdAIChatWithAntiGravity || cmdId == CmdAIChatWithCustomAPI) {
+        cmdId == CmdAIChatWithAntiGravity || cmdId == CmdAIChatWithCustomAPI || cmdId == CmdAIChatWithDeepSeek) {
         if (!ctx.aiChatAvailable) {
             return CommandVisibility::Hide;
         }

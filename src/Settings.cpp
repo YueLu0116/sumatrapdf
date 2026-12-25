@@ -385,6 +385,7 @@ static const FieldInfo gCustomAIFields[] = {
     {offsetof(CustomAI, allowInsecureHTTP), SettingType::Bool, false},
     {offsetof(CustomAI, apiKeyEnv), SettingType::String, (intptr_t)"CUSTOM_AI_API_KEY"},
     {offsetof(CustomAI, apiKey), SettingType::String, (intptr_t)"", false, true},
+    {offsetof(CustomAI, useCredentialManager), SettingType::Bool, false, true},
     {offsetof(CustomAI, model), SettingType::String, (intptr_t)""},
     {offsetof(CustomAI, models), SettingType::String, (intptr_t)""},
     {offsetof(CustomAI, includeCurrentPage), SettingType::Bool, false},
@@ -394,17 +395,35 @@ static const StructInfo gCustomAIInfo = {
     sizeof(CustomAI),
     (u16)dimof(gCustomAIFields),
     gCustomAIFields,
-    "Name\0BaseURL\0AllowInsecureHTTP\0ApiKeyEnv\0ApiKey\0Model\0Models\0IncludeCurrentPage\0BgColor",
+    "Name\0BaseURL\0AllowInsecureHTTP\0ApiKeyEnv\0ApiKey\0UseCredentialManager\0Model\0Models\0IncludeCurrentPage\0BgCo"
+    "lor",
     "display name of the OpenAI-compatible chat provider\0OpenAI-compatible API base URL, such as "
     "https://api.deepseek.com/v1\0allow HTTP beyond localhost. HTTP sends the API key, chat and document text without "
     "encryption\0name of the environment variable holding the API key. A non-empty value takes precedence over "
     "ApiKey\0API key stored in this file. Provide a key here or in the variable named by ApiKeyEnv. Crash report "
-    "settings omit this field\0model ID accepted by the provider\0additional model IDs, comma-separated\0send the "
-    "current page's text to the configured provider with each question\0background color of the custom AI chat panel",
+    "settings omit this field\0use the Windows credential saved for this API endpoint\0model ID accepted by the "
+    "provider\0additional model IDs, comma-separated\0send the current page's text to the configured provider with "
+    "each question\0background color of the custom AI chat panel",
     false};
-static_assert(dimof(gCustomAIFields) == 9);
+static_assert(dimof(gCustomAIFields) == 10);
+
+static const FieldInfo gCustomAI_1_Fields[] = {
+    {offsetof(CustomAI, baseURL), SettingType::String, (intptr_t)"https://api.deepseek.com"},
+    {offsetof(CustomAI, model), SettingType::String, (intptr_t)"deepseek-flash"},
+    {offsetof(CustomAI, includeCurrentPage), SettingType::Bool, false},
+    {offsetof(CustomAI, useCredentialManager), SettingType::Bool, false, true},
+};
+static const StructInfo gCustomAI_1_Info = {sizeof(CustomAI),
+                                            (u16)dimof(gCustomAI_1_Fields),
+                                            gCustomAI_1_Fields,
+                                            "BaseURL\0Model\0IncludeCurrentPage\0UseCredentialManager",
+                                            "DeepSeek API base URL\0DeepSeek model\0send the current page text with "
+                                            "each chat message\0use the Windows credential saved for this API endpoint",
+                                            false};
+static_assert(dimof(gCustomAI_1_Fields) == 4);
 
 static const FieldInfo gAIChatFields[] = {
+    {offsetof(AIChat, lastProvider), SettingType::String, (intptr_t)"", true},
     {offsetof(AIChat, fontName), SettingType::String, (intptr_t)""},
     {offsetof(AIChat, fontSize), SettingType::Int, 0},
     {offsetof(AIChat, lineSpacing), SettingType::Float, (intptr_t)"0"},
@@ -415,13 +434,14 @@ static const StructInfo gAIChatInfo = {
     sizeof(AIChat),
     (u16)dimof(gAIChatFields),
     gAIChatFields,
-    "FontName\0FontSize\0LineSpacing\0MessagePadding\0Bubbles",
-    "font of the chat messages; empty uses Segoe UI\0font size of the chat messages in pixels; 0 means the default "
-    "(13)\0line-height multiplier for chat text (e.g. 1.6); 0 means the default (1.5). values from 1 to 3 are "
-    "accepted\0space inside a message box in pixels; -1 means the default (8)\0if true, your questions and the replies "
-    "are shown in message boxes; if false, as plain text separated by lines",
+    "LastProvider\0FontName\0FontSize\0LineSpacing\0MessagePadding\0Bubbles",
+    "last provider selected in the chat panel\0font of the chat messages; empty uses Segoe UI\0font size of the chat "
+    "messages in pixels; 0 means the default (13)\0line-height multiplier for chat text (e.g. 1.6); 0 means the "
+    "default (1.5). values from 1 to 3 are accepted\0space inside a message box in pixels; -1 means the default "
+    "(8)\0if true, your questions and the replies are shown in message boxes; if false, as plain text separated by "
+    "lines",
     false};
-static_assert(dimof(gAIChatFields) == 5);
+static_assert(dimof(gAIChatFields) == 6);
 
 static const char* gEnumAnnotationsFreeTextAlignment[] = {"left", "center", "right", nullptr};
 static const char* gEnumAnnotationsTextIconType[] = {"comment",       "help", "insert",    "key",
@@ -1167,7 +1187,8 @@ static const char* gEnumSettingsHelpTheme[] = {"app", "light", "dark", nullptr};
 static const char* gEnumSettingsDocumentColorsFollowTheme[] = {"off", "smart", "legacy", nullptr};
 static const char* gEnumSettingsEngineeringDrawingEnhance[] = {"off", "auto", "on", nullptr};
 static const char* gEnumSettingsTranslateEngine[] = {
-    "", "Google", "DeepL", "Grok Build", "Claude Code", "OpenAI Codex", "Antigravity", "Custom AI", nullptr};
+    "",         "Google",    "DeepL", "Grok Build", "Claude Code", "OpenAI Codex", "Antigravity",
+    "DeepSeek", "Custom AI", nullptr};
 static const FieldInfo gSettingsFields[] = {
     {(size_t)-1, SettingType::Comment,
      (intptr_t)"For documentation, see https://www.sumatrapdfreader.org/settings/settings3-7.html"},
@@ -1348,6 +1369,8 @@ static const FieldInfo gSettingsFields[] = {
     {(size_t)-1, SettingType::Comment, 0},
     {offsetof(Settings, customAI), SettingType::Struct, (intptr_t)&gCustomAIInfo},
     {(size_t)-1, SettingType::Comment, 0},
+    {offsetof(Settings, deepSeek), SettingType::Struct, (intptr_t)&gCustomAI_1_Info},
+    {(size_t)-1, SettingType::Comment, 0},
     {offsetof(Settings, aiChat), SettingType::Struct, (intptr_t)&gAIChatInfo},
     {(size_t)-1, SettingType::Comment, 0},
     {offsetof(Settings, aiChatSidebarDx), SettingType::Int, 0, true},
@@ -1436,13 +1459,13 @@ const StructInfo gSettingsInfo = {
     "wingEnhance\0ShowLineWeights\0DisableAutoLinks\0UseSysColors\0UseTabs\0ShowCaption\0SelectionToolbar\0SelectionToo"
     "lbarLayout\0TabsMru\0CtrlTabSimple\0ZoomLevels\0ZoomIncrement\0ZoomWheelIncrement\0FitWidthPercent\0\0FixedPageUI"
     "\0\0EBookUI\0\0ComicBookUI\0\0ImageUI\0\0ChmUI\0\0MarkdownUI\0\0HtmlUI\0\0ClaudeCode\0\0GrokBuild\0\0CodexBuild\0"
-    "\0AntiGravity\0\0CustomAI\0\0AIChat\0\0AIChatSidebarDx\0\0TranslateToLang\0TranslateFromLang\0TranslateEngine\0Tra"
-    "nslateClaudeModel\0\0Annotations\0\0ExternalViewers\0\0ForwardSearch\0\0PrinterDefaults\0\0Fullscreen\0\0Selection"
-    "Handlers\0\0TextSnippets\0\0Stamps\0\0Shortcuts\0\0Themes\0\0TabGroups\0\0CustomScreenDPI\0\0DebugDetectBlockedUI"
-    "\0\0\0DefaultPasswords\0UiLanguage\0VersionToSkip\0WindowState\0WindowPos\0SearchUIWindowPos\0AnnotationsWindowSho"
-    "wNote\0AnnotationsWindowExpanded\0AnnotationsWindowFollowPage\0AnnotationsWindowNoteLines\0HelpWindowPos\0Annotati"
-    "onsWindowPos\0FileStates\0SessionData\0ReopenOnce\0TimeOfLastUpdateCheck\0OpenCountWeek\0PropWinPos\0CheckForUpdat"
-    "es\0OnlineApiKey\0OnlineServer\0\0",
+    "\0AntiGravity\0\0CustomAI\0\0DeepSeek\0\0AIChat\0\0AIChatSidebarDx\0\0TranslateToLang\0TranslateFromLang\0Translat"
+    "eEngine\0TranslateClaudeModel\0\0Annotations\0\0ExternalViewers\0\0ForwardSearch\0\0PrinterDefaults\0\0Fullscreen"
+    "\0\0SelectionHandlers\0\0TextSnippets\0\0Stamps\0\0Shortcuts\0\0Themes\0\0TabGroups\0\0CustomScreenDPI\0\0DebugDet"
+    "ectBlockedUI\0\0\0DefaultPasswords\0UiLanguage\0VersionToSkip\0WindowState\0WindowPos\0SearchUIWindowPos\0Annotati"
+    "onsWindowShowNote\0AnnotationsWindowExpanded\0AnnotationsWindowFollowPage\0AnnotationsWindowNoteLines\0HelpWindowP"
+    "os\0AnnotationsWindowPos\0FileStates\0SessionData\0ReopenOnce\0TimeOfLastUpdateCheck\0OpenCountWeek\0PropWinPos\0C"
+    "heckForUpdates\0OnlineApiKey\0OnlineServer\0\0",
     "\0\0default layout of pages. page aspect (3.7+): first open of a PDF, XPS, DjVu or PostScript file uses page 1 — "
     "taller than wide is continuous + fit width, wider than tall is single page + fit page; a remembered FileState "
     "still wins\0default zoom. valid values: fit page, fit width, fit height, fit content, fit visible or percent like "
@@ -1637,15 +1660,15 @@ const StructInfo gSettingsInfo = {
     "otherwise WebView2 browser view is used when available\0\0customization options for HTML UI. If UseFixedPageUI is "
     "true, MuPDF is used; otherwise WebView2 browser view is used when available\0\0settings for the Claude Code chat "
     "sidebar\0\0settings for the Grok Build chat sidebar\0\0settings for the OpenAI Codex chat sidebar\0\0settings for "
-    "the Antigravity chat sidebar\0\0settings for an OpenAI-compatible Chat Completions provider\0\0appearance of the "
-    "AI chat sidebar, shared by all backends\0\0width of the AI chat sidebar (0 = use default); shared by Claude Code, "
-    "Grok Build, and OpenAI Codex (internal)\0\0target language of Translate Selection, as an English language name "
-    "such as Korean. Translate Selection also saves the language picked in its dialog here\0remembered source language "
-    "for selection translation; empty means Auto\0remembered engine for Translate Selection: Google, DeepL, Grok "
-    "Build, Claude Code, OpenAI Codex, Antigravity or Custom AI. Custom AI sends the selected text to the provider set "
-    "in CustomAI\0model that Claude Code uses for Translate Selection. The AI chat panel uses "
-    "ClaudeCode.Model\0\0default values for annotations in PDF documents\0\0list of additional external viewers for "
-    "various file types. See [docs for more "
+    "the Antigravity chat sidebar\0\0settings for an OpenAI-compatible Chat Completions provider\0\0DeepSeek "
+    "translation and chat settings\0\0appearance of the AI chat sidebar, shared by all backends\0\0width of the AI "
+    "chat sidebar (0 = use default); shared by Claude Code, Grok Build, and OpenAI Codex (internal)\0\0target language "
+    "of Translate Selection, as an English language name such as Korean. Translate Selection also saves the language "
+    "picked in its dialog here\0remembered source language for selection translation; empty means Auto\0remembered "
+    "engine for Translate Selection: Google, DeepL, Grok Build, Claude Code, OpenAI Codex, Antigravity, DeepSeek or "
+    "Custom AI. Custom AI sends the selected text to the provider set in CustomAI\0model that Claude Code uses for "
+    "Translate Selection. The AI chat panel uses ClaudeCode.Model\0\0default values for annotations in PDF "
+    "documents\0\0list of additional external viewers for various file types. See [docs for more "
     "information](https://www.sumatrapdfreader.org/docs/Customize-external-viewers)\0\0customization options for how "
     "forward search results are shown (used from LaTeX editors)\0\0these override the default settings in the Print "
     "dialog\0\0options for fullscreen mode\0\0list of handlers for selected text, shown in context menu when text "
@@ -1673,7 +1696,7 @@ const StructInfo gSettingsInfo = {
     "Set from File / Link SumatraPDF Web. Do not share the settings file.\0an empty value means the public SumatraPDF "
     "Web site. The dialog does not edit it.\0\0Settings below are not recognized by the current version",
     false};
-static_assert(dimof(gSettingsFields) == 220);
+static_assert(dimof(gSettingsFields) == 222);
 static const FieldInfo gTheme_1_Fields[] = {
     {offsetof(Theme, name), SettingType::String, (intptr_t)""},
     {offsetof(Theme, textColor), SettingType::Color, (intptr_t)""},

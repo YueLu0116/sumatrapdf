@@ -13,8 +13,12 @@ TempStr BuildTranslationPromptTemp(Str srcLang, Str dstLang, Str text);
 Str BackendDisplayName(AIChatBackend backend);
 // in dropdown order
 static const TranslateEngine gAllEngines[] = {
-    TranslateEngine::Google, TranslateEngine::DeepL,       TranslateEngine::Grok,     TranslateEngine::Claude,
-    TranslateEngine::Codex,  TranslateEngine::AntiGravity, TranslateEngine::CustomAI,
+    TranslateEngine::Google,   TranslateEngine::DeepL, TranslateEngine::Grok,
+    TranslateEngine::Claude,   TranslateEngine::Codex, TranslateEngine::AntiGravity,
+#if OS_WIN && !defined(SUMATRA_NG)
+    TranslateEngine::DeepSeek,
+#endif
+    TranslateEngine::CustomAI,
 };
 bool EngineIsAI(TranslateEngine engine);
 AIChatBackend BackendFromEngine(TranslateEngine engine);
@@ -89,7 +93,7 @@ struct TranslationJob {
     // an AI CLI
     Str cmdLine;
     Str cwd;
-    // Custom AI
+    // OpenAI-compatible API
     AIChatAPIRequest* apiRequest = nullptr;
     ~TranslationJob();
 };

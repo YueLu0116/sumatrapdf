@@ -10,8 +10,8 @@
 
 import { join } from "node:path";
 import { ControlCommand, type ControlClient } from "./control.ts";
-import { cmdId, ROOT, runStandalone, writeAppdata } from "./util.ts";
-import { killAndWait, launchControlled, pressKey } from "./win-automation.ts";
+import { cmdId, pollUntil, ROOT, runStandalone, USE_NG, writeAppdata } from "./util.ts";
+import { killAndWait, launchControlled, pressKey, sendCommand } from "./win-automation.ts";
 import { getClipboardText, postMessage, setClipboardText, sleep, VK_ESCAPE, WM_LBUTTONDOWN } from "./winapi.ts";
 
 const kTranslation = "你好 world";
@@ -114,10 +114,22 @@ export async function testit(): Promise<void> {
       await waitState(client, "a click didn't close the tip", (s) => !s.tip, 3000);
     });
 
-    // a failed translation shows the error: here Custom AI has no API key
-    const noKeyEnv = { ...env, SUMATRA_CUSTOM_AI_TEST_KEY: "" };
-    await runApp("translate-tooltip-no-key", settings, noKeyEnv, async (client) => {
+    // The mock server rejects any model other than fixture-model.
+    await runApp("translate-tooltip-error", settings.replace("fixture-model", "wrong-model"), env, async (client) => {
       await client.seedTextSelection(1);
+      await invoke(client, "CmdTranslateSelectionTooltip");
+      await waitState(client, "the tip didn't show the API error", (s) => s.text.includes("HTTP 400"));
+    });
+
+    // Windows offers to configure an unconfigured API before sending the selection.
+    const noKeyEnv = { ...env, SUMATRA_CUSTOM_AI_TEST_KEY: "" };
+    await runApp("translate-tooltip-no-key", settings, noKeyEnv, async (client, frame) => {
+      await client.seedTextSelection(1);
+      if (process.platform === "win32" && !USE_NG) {
+        sendCommand(frame, cmdId("CmdTranslateSelectionTooltip"));
+        await pollUntil(async () => (await client.virtTree()).some((c) => c.text === "Test connection"), Boolean);
+        return;
+      }
       await invoke(client, "CmdTranslateSelectionTooltip");
       await waitState(client, "the tip didn't show the error", (s) => s.text.includes("CustomAI.ApiKey"));
     });

@@ -464,8 +464,9 @@ enum {
     CmdSetColumns = 658,
     CmdToggleAutomaticColumns = 661,
     CmdConfigureView = 662,
+    CmdAIChatWithDeepSeek = 663,
 
-    CmdLast = 662,
+    CmdLast = 663,
     CmdFirstCustom = CmdLast + 100,
 
     // aliases, at the end to not mess ordering

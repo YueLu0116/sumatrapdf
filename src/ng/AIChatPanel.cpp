@@ -447,11 +447,13 @@ static void AIChatReadThread(AIChatReadThreadCtx* ctx) {
 // provider parser while capturing the emitted text/errors. Same provider code
 // the panel uses, so it exercises the real path.
 bool RunAIChatSync(AIChatBackend backend, Str filePath, Str message, Str& outText, Str& outErr) {
-    if (backend == AIChatBackend::CustomAPI) return AIChatRunAPISync(message, outText, outErr);
     AIChatProvider* p = GetAIChatProvider((int)backend);
     if (!p) {
         outErr = str::Dup(StrL("unknown backend"));
         return false;
+    }
+    if (p->api) {
+        return AIChatRunAPISync(*p->api, message, outText, outErr);
     }
     TempStr exePath = p->FindExecutableTemp();
     if (len(exePath) == 0) {

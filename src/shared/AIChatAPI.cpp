@@ -2,6 +2,10 @@
    License: GPLv3 */
 
 #include "base/Base.h"
+#if OS_WIN && !defined(SUMATRA_NG)
+#include <wincred.h>
+#include "base/Crypto.h"
+#endif
 #include "base/File.h"
 #include "base/Http.h"
 #include "base/JsonParser.h"
@@ -393,22 +397,66 @@ struct APIEndpoint {
     TempStr key;
 };
 
-// validates the CustomAI settings; error is set when it returns false
-static bool ResolveAPIEndpoint(Str model, APIEndpoint& ep, Str& error) {
-    Str base = gSettings->customAI.baseURL;
+#if OS_WIN && !defined(SUMATRA_NG)
+// Credential names are case insensitive. Bind the key to the exact URL, including
+// a case-sensitive path and query, without putting the query in the name.
+static WCHAR* CredentialTargetTemp(Str url, Str id) {
+    u8 digest[32];
+    CalcSHA2Digest(url, digest);
+    TempStr hash = str::MemToHexTemp(Str((const char*)digest, dimofi(digest)));
+    return CWStrTemp(fmt("SumatraPDF/%s/%s", id, hash));
+}
+
+static TempStr ReadAPIKeyTemp(Str url, Str id) {
+    PCREDENTIALW cred = nullptr;
+    if (!CredReadW(CredentialTargetTemp(url, id), CRED_TYPE_GENERIC, 0, &cred)) {
+        return {};
+    }
+    TempStr key = str::DupTemp(Str((const char*)cred->CredentialBlob, (int)cred->CredentialBlobSize));
+    SecureZeroMemory(cred->CredentialBlob, cred->CredentialBlobSize);
+    CredFree(cred);
+    return key;
+}
+#endif
+
+CustomAI& AIChatAPIInfo::Config() const {
+    return gSettings->*field;
+}
+
+static bool ResolveAPIEndpoint(const AIChatAPIInfo& api, const CustomAI& settings, Str model, APIEndpoint& ep,
+                               Str& error) {
+    Str base = settings.baseURL;
     str::TrimWsBoth(base);
-    if (!ValidAPIURL(base, gSettings->customAI.allowInsecureHTTP)) {
+    if (!ValidAPIURL(base, settings.allowInsecureHTTP)) {
+        if (api.defaultURL) {
+            error = str::Dup(Tr("Enter a valid HTTPS API base URL in the provider settings."));
+            return false;
+        }
         error =
             str::Dup(StrL("Set CustomAI.BaseURL to a valid HTTPS API base URL. HTTP outside localhost requires "
                           "CustomAI.AllowInsecureHTTP = true and sends the API key and text unencrypted."));
         return false;
     }
     if (len(model) == 0) {
-        error = str::Dup(StrL("Set CustomAI.Model to a model ID accepted by your provider."));
+        error = str::Dup(fmt("Set %s.Model to a model ID accepted by your provider.", api.id));
         return false;
     }
-    Str key = gSettings->customAI.apiKey;
-    Str env = gSettings->customAI.apiKeyEnv;
+    ep.url = ChatCompletionsURLTemp(base);
+    Str key = settings.apiKey;
+    Str env = settings.apiKeyEnv;
+#if OS_WIN && !defined(SUMATRA_NG)
+    if (settings.useCredentialManager) {
+        key = ReadAPIKeyTemp(ep.url, api.id);
+        if (len(key) == 0) {
+            error =
+                str::Dup(Tr("No Windows credential found for this URL. Enter an API key in the provider settings."));
+            return false;
+        }
+        env = {};
+    } else if (api.keyEnv && str::Eq(base, api.defaultURL) && len(key) == 0) {
+        env = api.keyEnv;
+    }
+#endif
     if (len(env) > 0) {
         TempStr value = GetEnvVariableTemp(env);
         if (!str::IsEmptyOrWhiteSpace(value)) {
@@ -416,7 +464,10 @@ static bool ResolveAPIEndpoint(Str model, APIEndpoint& ep, Str& error) {
         }
     }
     if (str::IsEmptyOrWhiteSpace(key)) {
-        error = str::Dup(StrL("Set CustomAI.ApiKey or set the environment variable named by CustomAI.ApiKeyEnv."));
+        error =
+            api.defaultURL
+                ? str::Dup(Tr("Enter an API key in the provider settings."))
+                : str::Dup(StrL("Set CustomAI.ApiKey or set the environment variable named by CustomAI.ApiKeyEnv."));
         return false;
     }
     for (int i = 0; i < len(key); i++) {
@@ -426,10 +477,76 @@ static bool ResolveAPIEndpoint(Str model, APIEndpoint& ep, Str& error) {
             return false;
         }
     }
-    ep.url = ChatCompletionsURLTemp(base);
-    ep.key = str::DupTemp(key);
+    ep.key = key;
     return true;
 }
+
+#if OS_WIN && !defined(SUMATRA_NG)
+TempStr AIChatSavedAPIKeyTemp(const AIChatAPIInfo& api) {
+    const CustomAI& cfg = api.Config();
+    if (!cfg.useCredentialManager) {
+        return {};
+    }
+    Str base = cfg.baseURL;
+    str::TrimWsBoth(base);
+    return ReadAPIKeyTemp(ChatCompletionsURLTemp(base), api.id);
+}
+
+bool AIChatAPIConfigured(const AIChatAPIInfo& api) {
+    const CustomAI& cfg = api.Config();
+    APIEndpoint ep;
+    Str error;
+    bool ok = ResolveAPIEndpoint(api, cfg, cfg.model, ep, error);
+    str::Free(error);
+    return ok;
+}
+
+bool AIChatSaveAPISettings(const AIChatAPIInfo& api, const CustomAI& settings, bool saveKey, Str& error) {
+    APIEndpoint ep;
+    if (!ResolveAPIEndpoint(api, settings, settings.model, ep, error)) {
+        return false;
+    }
+    CustomAI& dest = api.Config();
+    if (saveKey) {
+        CREDENTIALW cred{};
+        cred.Type = CRED_TYPE_GENERIC;
+        cred.TargetName = CredentialTargetTemp(ep.url, api.id);
+        cred.Persist = CRED_PERSIST_LOCAL_MACHINE;
+        cred.CredentialBlob = (BYTE*)ep.key.s;
+        cred.CredentialBlobSize = (DWORD)len(ep.key);
+        if (cred.CredentialBlobSize > CRED_MAX_CREDENTIAL_BLOB_SIZE || !CredWriteW(&cred, 0)) {
+            error = str::Dup(Tr("Could not save the API key in Windows Credential Manager."));
+            return false;
+        }
+        dest.useCredentialManager = true;
+        str::FreePtr(&dest.apiKey);
+        // Deleting a credential must not enable a previous provider's environment key.
+        if (!str::Eq(dest.baseURL, settings.baseURL)) {
+            str::FreePtr(&dest.apiKeyEnv);
+        }
+    }
+    if (len(api.defaultURL) == 0) {
+        str::ReplaceWithCopy(&dest.name, settings.name);
+    }
+    str::ReplaceWithCopy(&dest.baseURL, settings.baseURL);
+    str::ReplaceWithCopy(&dest.model, settings.model);
+    ScheduleSaveSettings();
+    return true;
+}
+
+bool AIChatDeleteAPIKey(const AIChatAPIInfo& api) {
+    CustomAI& settings = api.Config();
+    Str base = settings.baseURL;
+    str::TrimWsBoth(base);
+    if (!CredDeleteW(CredentialTargetTemp(ChatCompletionsURLTemp(base), api.id), CRED_TYPE_GENERIC, 0) &&
+        GetLastError() != ERROR_NOT_FOUND) {
+        return false;
+    }
+    settings.useCredentialManager = false;
+    ScheduleSaveSettings();
+    return true;
+}
+#endif
 
 static AIChatAPIRequest* NewAPIRequest(const APIEndpoint& ep, Str model, Str history, Str input, Str& error) {
     if (len(history) + len(input) > kAPIHistoryLimit) {
@@ -459,13 +576,15 @@ static bool ReportAPIError(MainWindow* win, Str error) {
 
 bool AIChatStartAPI(MainWindow* win, Str input, Str model) {
     WindowTab* tab = win->CurrentTab();
-    AIChatTabState* state = GetTabState(tab, (int)AIChatBackend::CustomAPI);
+    const auto& api = *CurrentProvider(win)->api;
+    const auto& cfg = api.Config();
+    AIChatTabState* state = GetTabState(tab, win->aiChatProvider);
     if (!state || state->apiRequest) {
         return false;
     }
     Str error;
     APIEndpoint ep;
-    if (!ResolveAPIEndpoint(model, ep, error)) {
+    if (!ResolveAPIEndpoint(api, cfg, model, ep, error)) {
         return ReportAPIError(win, error);
     }
     // a conversation doesn't follow a change of endpoint or credentials
@@ -480,7 +599,7 @@ bool AIChatStartAPI(MainWindow* win, Str input, Str model) {
         return ReportAPIError(win, error);
     }
     DisplayModel* dm = tab->AsFixed();
-    if (gSettings->customAI.includeCurrentPage && dm) {
+    if (cfg.includeCurrentPage && dm) {
         request->engine = dm->GetEngine();
         request->engine->AddRef();
         request->pageNo = dm->CurrentPageNo();
@@ -492,26 +611,26 @@ bool AIChatStartAPI(MainWindow* win, Str input, Str model) {
 #if OS_WIN && !defined(SUMATRA_NG)
     request->stream.hwndFrame = win->hwndFrame;
 #endif
-    request->stream.providerId = (int)AIChatBackend::CustomAPI;
+    request->stream.providerId = win->aiChatProvider;
     request->stream.sessionId = str::Dup(state->sessionId);
     state->turnId = AIChatNewTurnId();
     request->stream.turnId = state->turnId;
     state->apiRequest = request;
     SetAIChatWorking(win, true);
     AtomicRefCountAdd(&request->refs);
-    RunAsync(MkFunc0(RunAPIRequest, request), StrL("CustomAIRequest"));
+    RunAsync(MkFunc0(RunAPIRequest, request), StrL("AIChatAPIRequest"));
     return true;
 }
 
 // one-shot request without a panel. Reads gSettings, so call it on the UI thread;
 // the request keeps its own copies for AIChatRunAPIRequestSync on any thread.
-AIChatAPIRequest* AIChatNewAPIRequestSync(Str message, Str& error) {
+AIChatAPIRequest* AIChatNewAPIRequestSync(const AIChatAPIInfo& api, Str message, Str& error, const CustomAI* draft) {
     APIEndpoint ep;
-    Str model = gSettings->customAI.model;
-    if (!ResolveAPIEndpoint(model, ep, error)) {
+    const CustomAI& cfg = draft ? *draft : api.Config();
+    if (!ResolveAPIEndpoint(api, cfg, cfg.model, ep, error)) {
         return nullptr;
     }
-    return NewAPIRequest(ep, model, {}, message, error);
+    return NewAPIRequest(ep, cfg.model, {}, message, error);
 }
 
 // runs and releases a request from AIChatNewAPIRequestSync
@@ -533,20 +652,21 @@ void AIChatReleaseAPIRequest(AIChatAPIRequest* request) {
 }
 
 // one-shot request without a panel, for -dbg-control TestAIChat
-bool AIChatRunAPISync(Str message, Str& text, Str& error) {
-    AIChatAPIRequest* request = AIChatNewAPIRequestSync(message, error);
+bool AIChatRunAPISync(const AIChatAPIInfo& api, Str message, Str& text, Str& error) {
+    AIChatAPIRequest* request = AIChatNewAPIRequestSync(api, message, error);
     if (!request) {
         return false;
     }
     return AIChatRunAPIRequestSync(request, text, error);
 }
 
-struct CustomAIProvider : AIChatProvider {
-    CustomAIProvider() {
-        backend = AIChatBackend::CustomAPI;
-        name = StrL("Custom AI");
-        virtualHost = StrL("https://sumatrapdf.custom-ai/");
-        webViewDataDirPrefix = StrL("CustomAIWebView");
+struct APIChatProvider : AIChatProvider {
+    APIChatProvider(AIChatBackend kind, Str label, Str host, Str prefix, const AIChatAPIInfo& info) {
+        backend = kind;
+        name = label;
+        virtualHost = host;
+        webViewDataDirPrefix = prefix;
+        api = &info;
         docUri = StrL("AI-chat");
         static const Str options[] = {TrN("Chat Completions")};
         optionItems = options;
@@ -555,19 +675,22 @@ struct CustomAIProvider : AIChatProvider {
         checkboxLabel = TrN("Include current page text");
         generatesSessionId = true;
     }
-    TempStr TitleTemp() override { return str::DupTemp(gSettings->customAI.name); }
-    TempStr NotInstalledInstructionTemp() override { return StrL("Configure CustomAI in Advanced Settings."); }
+    TempStr TitleTemp() override {
+        Str title = api->Config().name;
+        return str::DupTemp(title ? title : name);
+    }
+    TempStr NotInstalledInstructionTemp() override { return str::DupTemp(Tr("Configure the provider in Settings.")); }
     bool IsInstalled() override { return true; }
     TempStr FindExecutableTemp() override { return {}; }
     void BuildModelsList(StrVec& models) override {
         models.Reset();
-        Str model = gSettings->customAI.model;
+        Str model = api->Config().model;
         str::TrimWsBoth(model);
         if (len(model) > 0) {
             models.Append(model);
         }
         StrVec parts;
-        Split(&parts, gSettings->customAI.models, StrL(","), true);
+        Split(&parts, api->models ? api->models : api->Config().models, StrL(","), true);
         for (Str item : parts) {
             str::TrimWsBoth(item);
             if (len(item) > 0 && AIChatFindModelInList(models, item) < 0) {
@@ -575,20 +698,39 @@ struct CustomAIProvider : AIChatProvider {
             }
         }
     }
-    Str GetModel() override { return gSettings->customAI.model; }
-    void SetModel(Str model) override { str::ReplaceWithCopy(&gSettings->customAI.model, model); }
+    Str GetModel() override { return api->Config().model; }
+    void SetModel(Str model) override { str::ReplaceWithCopy(&api->Config().model, model); }
     int GetOption() override { return 0; }
     void SetOption(int) override {}
-    bool GetFlag() override { return gSettings->customAI.includeCurrentPage; }
-    void SetFlag(bool value) override { gSettings->customAI.includeCurrentPage = value; }
-    Str GetBgColor() override { return gSettings->customAI.bgColor.s; }
+    bool GetFlag() override { return api->Config().includeCurrentPage; }
+    void SetFlag(bool value) override { api->Config().includeCurrentPage = value; }
+    Str GetBgColor() override { return api->Config().bgColor.s; }
     void CollectSessions(Str, Vec<AIChatSessionInfo>&) override {}
     void LoadSessionHistory(MainWindow*, Str, Str) override {}
     TempStr BuildCmdLineTemp(const AIChatCmdArgs&) override { return {}; }
     void ParseStreamLine(Str, AIChatStreamCtx*) override {}
 };
 
-static CustomAIProvider gCustomAIProvider;
-AIChatProvider* GetCustomAIProvider() {
-    return &gCustomAIProvider;
+static const AIChatAPIInfo kCustomAPI = {StrL("CustomAI"), &Settings::customAI, {}, {}, {}};
+#if OS_WIN && !defined(SUMATRA_NG)
+static const AIChatAPIInfo kDeepSeekAPI = {StrL("DeepSeek"), &Settings::deepSeek, StrL("https://api.deepseek.com"),
+                                           StrL("DEEPSEEK_API_KEY"), StrL("deepseek-flash,deepseek-v4-pro")};
+#endif
+
+static APIChatProvider gAPIProviders[] = {
+    {AIChatBackend::CustomAPI, StrL("Custom AI"), StrL("https://sumatrapdf.custom-ai/"), StrL("CustomAIWebView"),
+     kCustomAPI},
+#if OS_WIN && !defined(SUMATRA_NG)
+    {AIChatBackend::DeepSeek, StrL("DeepSeek"), StrL("https://sumatrapdf.deepseek/"), StrL("DeepSeekWebView"),
+     kDeepSeekAPI},
+#endif
+};
+
+AIChatProvider* GetAPIChatProvider(AIChatBackend backend) {
+    for (auto& provider : gAPIProviders) {
+        if (provider.backend == backend) {
+            return &provider;
+        }
+    }
+    return nullptr;
 }

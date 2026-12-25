@@ -128,8 +128,8 @@ static Str BackendLogName(AIChatBackend backend) {
     if (backend == AIChatBackend::AntiGravity) {
         return StrL("antigravity");
     }
-    if (backend == AIChatBackend::CustomAPI) {
-        return StrL("customai");
+    if (auto* p = GetAPIChatProvider(backend)) {
+        return p->api->id;
     }
     return StrL("ai");
 }
@@ -475,8 +475,8 @@ Str BackendDisplayName(AIChatBackend backend) {
     if (backend == AIChatBackend::AntiGravity) {
         return StrL("Antigravity");
     }
-    if (backend == AIChatBackend::CustomAPI) {
-        return StrL("Custom AI");
+    if (auto* p = GetAPIChatProvider(backend)) {
+        return p->name;
     }
     return StrL("AI");
 }
@@ -497,7 +497,7 @@ TranslationJob::~TranslationJob() {
 // call it on the UI thread; RunTranslationJob can then run on any thread.
 bool PrepareTranslation(AIChatBackend backend, Str srcLang, Str dstLang, Str text, TranslationJob& job, Str& errorOut) {
     job.backend = backend;
-    if (backend == AIChatBackend::CustomAPI) {
+    if (auto* p = GetAPIChatProvider(backend)) {
         // the selected text goes to an external service: honor the admin restrictions
         if (!IsAIChatAllowed()) {
             errorOut = str::Dup(Tr("AI features are disabled by the administrator."));
@@ -506,7 +506,7 @@ bool PrepareTranslation(AIChatBackend backend, Str srcLang, Str dstLang, Str tex
         TempStr prompt = BuildTranslationPromptTemp(srcLang, dstLang, text);
         LogTranslation(backend, StrL(">>> dstLang"), dstLang);
         LogTranslation(backend, StrL(">>> prompt"), prompt);
-        job.apiRequest = AIChatNewAPIRequestSync(prompt, errorOut);
+        job.apiRequest = AIChatNewAPIRequestSync(*p->api, prompt, errorOut);
         return job.apiRequest != nullptr;
     }
     TempStr exePath = FindBackendExecutableTemp(backend);
@@ -561,7 +561,7 @@ static bool RunCustomAIJob(TranslationJob& job, Str& msgOut) {
 // message, in msgOut. Doesn't read gSettings, so it can run on a worker thread.
 bool RunTranslationJob(TranslationJob& job, Str& msgOut) {
     AIChatBackend backend = job.backend;
-    if (backend == AIChatBackend::CustomAPI) {
+    if (job.apiRequest) {
         return RunCustomAIJob(job, msgOut);
     }
     str::Builder output;
@@ -710,6 +710,12 @@ void ShowTranslateTip(WindowTab* tab) {
         ShowSelectionTranslateDialog(tab, TranslateEngine::Default);
         return;
     }
+#if OS_WIN && !defined(SUMATRA_NG)
+    if (!tab->selectionOnPage || !EnsureTranslationConfigured(win->hwndFrame, engine) || !IsMainWindowValid(win) ||
+        win->CurrentTab() != tab) {
+        return;
+    }
+#endif
     bool isTextOnlySelection = false;
     TempStr text = GetSelectedTextTemp(tab, StrL("\n"), isTextOnlySelection);
     Rect anchor;
@@ -736,51 +742,61 @@ void ShowTranslateTip(WindowTab* tab) {
         return;
     }
     // the engine is named, so the reader knows where the text went
-    TranslateTipSetText(fmt(Tr("Translating with %s...").s, BackendDisplayName(backend)));
+    TranslateTipSetText(fmt(Tr("Translating with %s...").s, EngineDisplayName(engine)));
     RunAsync(MkFunc0(TranslateTipThread, task), StrL("TranslateTip"));
 }
 
 bool EngineIsAI(TranslateEngine engine) {
-    return engine == TranslateEngine::Grok || engine == TranslateEngine::Claude || engine == TranslateEngine::Codex ||
-           engine == TranslateEngine::AntiGravity || engine == TranslateEngine::CustomAI;
+    return BackendFromEngine(engine) != AIChatBackend::None;
 }
 
 AIChatBackend BackendFromEngine(TranslateEngine engine) {
-    if (engine == TranslateEngine::Claude) {
-        return AIChatBackend::Claude;
+    switch (engine) {
+        case TranslateEngine::Grok:
+            return AIChatBackend::Grok;
+        case TranslateEngine::Claude:
+            return AIChatBackend::Claude;
+        case TranslateEngine::Codex:
+            return AIChatBackend::Codex;
+        case TranslateEngine::AntiGravity:
+            return AIChatBackend::AntiGravity;
+#if OS_WIN && !defined(SUMATRA_NG)
+        case TranslateEngine::DeepSeek:
+            return AIChatBackend::DeepSeek;
+#endif
+        case TranslateEngine::CustomAI:
+            return AIChatBackend::CustomAPI;
+        default:
+            return AIChatBackend::None;
     }
-    if (engine == TranslateEngine::Codex) {
-        return AIChatBackend::Codex;
-    }
-    if (engine == TranslateEngine::AntiGravity) {
-        return AIChatBackend::AntiGravity;
-    }
-    if (engine == TranslateEngine::CustomAI) {
-        return AIChatBackend::CustomAPI;
-    }
-    return AIChatBackend::Grok;
 }
 
 Str EngineDisplayName(TranslateEngine engine) {
+    AIChatBackend backend = BackendFromEngine(engine);
+    if (backend != AIChatBackend::None) {
+        return BackendDisplayName(backend);
+    }
     switch (engine) {
+        case TranslateEngine::Default:
+        case TranslateEngine::Google:
+            return StrL("Google");
         case TranslateEngine::DeepL:
             return StrL("DeepL");
-        case TranslateEngine::Grok:
-        case TranslateEngine::Claude:
-        case TranslateEngine::Codex:
-        case TranslateEngine::AntiGravity:
-        case TranslateEngine::CustomAI:
-            return BackendDisplayName(BackendFromEngine(engine));
         default:
-            return StrL("Google");
+            return {};
     }
 }
 
 bool IsEngineAvailable(TranslateEngine engine) {
-    // offered once a provider is set; a missing key or model is reported when translating
+#if OS_WIN && !defined(SUMATRA_NG)
+    if (auto* p = GetAPIChatProvider(BackendFromEngine(engine))) {
+        return IsAIChatAllowed() && (HasPermission(Perm::SavePreferences) || AIChatAPIConfigured(*p->api));
+    }
+#else
     if (engine == TranslateEngine::CustomAI) {
         return IsAIChatAllowed() && gSettings && !str::IsEmptyOrWhiteSpace(gSettings->customAI.baseURL);
     }
+#endif
     if (EngineIsAI(engine)) {
         return IsBackendInstalled(BackendFromEngine(engine));
     }

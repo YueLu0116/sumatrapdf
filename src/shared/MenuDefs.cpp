@@ -1512,6 +1512,12 @@ MenuDef menuDefDocumentAIChat[] = {
         TrN("Antigravity"),
         CmdAIChatWithAntiGravity,
     },
+#if OS_WIN && !defined(SUMATRA_NG)
+    {
+        TrN("DeepSeek"),
+        CmdAIChatWithDeepSeek,
+    },
+#endif
     {
         TrN("Custom AI"),
         CmdAIChatWithCustomAPI,

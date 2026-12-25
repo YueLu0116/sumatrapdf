@@ -17,6 +17,9 @@ enum class TranslateEngine {
     Claude,
     Codex,
     AntiGravity,
+#if OS_WIN && !defined(SUMATRA_NG)
+    DeepSeek,
+#endif
     CustomAI,
 };
 
@@ -41,6 +44,7 @@ void TranslateTipHideUI(MainWindow* win);
 // for tests: the text the tip of `win` shows, or empty
 TempStr TranslateTipUITextTemp(MainWindow* win);
 #if OS_WIN && !defined(SUMATRA_NG)
+bool EnsureTranslationConfigured(HWND owner, TranslateEngine engine);
 bool TranslateTipPreTranslate(const MSG& msg);
 #endif
 bool IsSelectionTranslateDialogVisible();

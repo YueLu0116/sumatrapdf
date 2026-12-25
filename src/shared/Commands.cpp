@@ -471,6 +471,7 @@ const CommandInfo gCommands[] = {
     {CmdSetColumns, "CmdSetColumns\0", StrL("Set Columns")},
     {CmdToggleAutomaticColumns, "CmdToggleAutomaticColumns\0", StrL("Automatic Columns")},
     {CmdConfigureView, "CmdConfigureView\0", StrL("Configure View...")},
+    {CmdAIChatWithDeepSeek, "CmdAIChatWithDeepSeek\0", StrL("DeepSeek Chat...")},
 };
 const int gCommandsCount = dimofi(gCommands);
 

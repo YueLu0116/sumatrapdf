@@ -272,12 +272,15 @@ ILayout* NewDlgListBox(VirtListBox* lb) {
     return new Padding(lb, DpiScaledInsets(kToolDlgFilesPadDy, kToolDlgPadDx - kDlgListInsetDx));
 }
 
-// a bare field in the dialog's colors; the caller underlines it
-Edit* NewDlgEdit(HWND parent, PlatformFont* font, Str text, int idealChars) {
+// A field in the dialog's colors. Callers normally add an underline unless framed.
+Edit* NewDlgEdit(HWND parent, PlatformFont* font, Str text, int idealChars, bool withFrame) {
     Edit::CreateArgs args;
     args.parent = parent;
     args.font = font;
-    args.withBorder = false;
+    args.withFrame = withFrame;
+    if (withFrame) {
+        args.marginLeft = args.marginRight = DpiScale(2);
+    }
     args.isRtl = IsUIRtl();
     args.text = text;
     args.idealWidthChars = idealChars;
@@ -285,6 +288,17 @@ Edit* NewDlgEdit(HWND parent, PlatformFont* font, Str text, int idealChars) {
     e->SetColors(ThemeWindowTextColor(), ThemeWindowControlBackgroundColor());
     e->Create(args);
     return e;
+}
+
+DropDown* NewDlgDropDown(HWND parent, PlatformFont* font, bool editable) {
+    DropDown::CreateArgs args;
+    args.parent = parent;
+    args.font = font;
+    args.isRtl = IsUIRtl();
+    args.isEditable = editable;
+    auto* c = new DropDown();
+    c->Create(args);
+    return c;
 }
 
 static Checkbox* NewDlgCheckboxOrRadio(HWND parent, Str text, PlatformFont* font, bool checked, bool isRadio,

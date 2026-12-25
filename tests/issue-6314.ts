@@ -5,7 +5,7 @@
 //
 // Copies the exe next to a restrict ini, opens a PDF and counts the chat rows
 // the command palette offers (orig "AI Claude chat with document", ng "Claude
-// chat..."): the five backends (with the custom API) plus Toggle AI Chat when
+// chat..."): the available backends plus Toggle AI Chat when
 // AI is allowed, none when it is not.
 //
 // Run: bun tests/issue-6314.ts [--no-build]
@@ -13,14 +13,14 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { ControlCommand, withControlledSumatra, type ControlClient } from "./control.ts";
-import { cmdId, EXE, runStandalone, tmpPath } from "./util.ts";
+import { cmdId, EXE, runStandalone, tmpPath, USE_NG } from "./util.ts";
 import { paletteSetText, sendCommand, waitForFrame, waitForPalette, paletteState } from "./win-automation.ts";
 import { sleep } from "./winapi.ts";
 
 const PDF = resolve("ext/a-zlib/zlib.3.pdf");
 const AI_QUERY = ">chat";
-// five backends (with the custom API) plus CmdToggleAIChat, all gated on AI
-const AI_ROWS = 6;
+// The Windows app also offers the DeepSeek preset.
+const AI_ROWS = process.platform === "win32" && !USE_NG ? 7 : 6;
 
 // what the exe needs beside it once copied out of the build directory
 const SIDE_BY_SIDE_DLLS = ["libsumatrapdf.dll", "clang_rt.asan_dynamic-x86_64.dll"].map((name) =>

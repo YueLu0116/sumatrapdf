@@ -97,9 +97,11 @@ struct AIChatCmdArgs {
     bool isNewSession = false;
 };
 
-// a chat CLI backend (Claude Code, Grok Build, OpenAI Codex); the panel UI
-// in AIChatPanel.cpp is shared, providers supply everything backend-specific
+struct AIChatAPIInfo;
+
+// The panel UI is shared between CLI and OpenAI-compatible providers.
 struct AIChatProvider {
+    const AIChatAPIInfo* api = nullptr;
     AIChatBackend backend = AIChatBackend::None;
     AIChatLogger* logger = nullptr;
     Str name;    // "Claude Code", used in user-visible messages

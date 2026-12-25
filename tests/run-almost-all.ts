@@ -34,6 +34,7 @@ import { testit as customAI } from "./custom-ai.ts";
 import { testit as customAITranslate } from "./custom-ai-translate.ts";
 import { testit as translateTargetLanguage } from "./translate-target-language.ts";
 import { testit as translateTooltip } from "./translate-tooltip.ts";
+import { testit as translationSettings } from "./translation-settings.ts";
 import { testit as issue1909 } from "./issue-1909.ts";
 import { testit as issue6468 } from "./issue-6468.ts";
 import { testit as ngEmbedded } from "./ng-embedded.ts";
@@ -1603,6 +1604,7 @@ export const tests: NamedTest[] = orderForReuse([
   ["custom-ai-translate", customAITranslate],
   ["translate-target-language", translateTargetLanguage],
   ["translate-tooltip", translateTooltip],
+  ["translation-settings", translationSettings],
   ["ng-manual", ngManual],
   ["ng-markdown-view", ngMarkdownView],
   ["aichat-sessions", aichatSessions],

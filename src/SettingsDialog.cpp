@@ -248,17 +248,6 @@ static void OnDestroy(WindowBase::DestroyEvent* /*ev*/) {
     }
 }
 
-static DropDown* MakeDropDown(HWND parent, PlatformFont* font, bool isRtl, bool editable) {
-    DropDown::CreateArgs args;
-    args.parent = parent;
-    args.font = font;
-    args.isRtl = isRtl;
-    args.isEditable = editable;
-    auto* c = new DropDown();
-    c->Create(args);
-    return c;
-}
-
 bool SettingsWnd::Create(MainWindow* mainWin) {
     win = mainWin;
     showInverseSearch = gSettings && gSettings->enableTeXEnhancements && CanAccessDisk();
@@ -268,7 +257,6 @@ bool SettingsWnd::Create(MainWindow* mainWin) {
     PlatformFont* fontText = DlgUiFont(kToolDlgTextFontPx);
     PlatformFont* fontMeta = DlgUiFont(kToolDlgMetaFontPx);
     SetFont(fontText);
-    bool isRtl = IsUIRtl();
     if (!CreateToolDialog(this, nullptr, Tr("Settings"), fontText, colTxt, colBg)) {
         return false;
     }
@@ -296,14 +284,14 @@ bool SettingsWnd::Create(MainWindow* mainWin) {
         HBox* row = NewDlgFieldRow();
         labelLayout = NewDlgLabel(Tr("Default &Layout:"), fontText, colMuted, kToolDlgRowDy, true);
         row->AddChild(labelLayout);
-        dropLayout = MakeDropDown(hwnd, fontText, isRtl, false);
+        dropLayout = NewDlgDropDown(hwnd, fontText, false);
         row->AddChild(dropLayout, 1);
         view->AddChild(row);
 
         row = NewDlgFieldRow();
         labelZoom = NewDlgLabel(Tr("Default &Zoom:"), fontText, colMuted, kToolDlgRowDy, true);
         row->AddChild(labelZoom);
-        dropZoom = MakeDropDown(hwnd, fontText, isRtl, true);
+        dropZoom = NewDlgDropDown(hwnd, fontText, true);
         row->AddChild(dropZoom, 1);
         view->AddChild(row);
 
@@ -351,7 +339,7 @@ bool SettingsWnd::Create(MainWindow* mainWin) {
         labelCmdLine = NewDlgLabel(Tr("Enter the command line to invoke when you double-click on the PDF document:"),
                                    fontText, colMuted, kToolDlgRowDy);
         inverse->AddChild(labelCmdLine);
-        dropInverse = MakeDropDown(hwnd, fontText, isRtl, true);
+        dropInverse = NewDlgDropDown(hwnd, fontText, true);
         inverse->AddChild(new Padding(dropInverse, DpiScaledInsets(0, 0, kToolDlgFilesPadDy, 0)));
         vbox->AddChild(NewDlgSection(inverse));
         FillInverse();
@@ -362,7 +350,7 @@ bool SettingsWnd::Create(MainWindow* mainWin) {
     btnCancel->onClick = MkMethod1<SettingsWnd, VirtMouseEvent*, &SettingsWnd::OnCancel>(this);
     btnOk = NewDlgButton(hwnd, Tr("OK"), fontText, DlgButtonStyle::Filled, true);
     btnOk->onClick = MkMethod1<SettingsWnd, VirtMouseEvent*, &SettingsWnd::OnOk>(this);
-    vbox->AddChild(NewDlgFooter(btnCancel, btnOk));
+    vbox->AddChild(NewDlgFooter(btnCancel, btnOk, NewTranslationSettingsButton(this)));
     layout = vbox;
 
     SizeToLayout(this, layout, DpiScale(kSettingsDlgDx), 0, win ? win->hwndFrame : nullptr);

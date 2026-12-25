@@ -652,6 +652,8 @@ struct CustomAI {
     // API key stored in this file. Provide a key here or in the variable
     // named by ApiKeyEnv. Crash report settings omit this field
     Str apiKey;
+    // use the Windows credential saved for this API endpoint
+    bool useCredentialManager;
     // model ID accepted by the provider
     Str model;
     // additional model IDs, comma-separated
@@ -665,6 +667,8 @@ struct CustomAI {
 
 // appearance of the AI chat sidebar, shared by all backends
 struct AIChat {
+    // last provider selected in the chat panel
+    Str lastProvider;
     // font of the chat messages; empty uses Segoe UI
     Str fontName;
     // font size of the chat messages in pixels; 0 means the default (13)
@@ -1205,8 +1209,9 @@ struct Settings {
     // Auto
     Str translateFromLang;
     // remembered engine for Translate Selection: Google, DeepL, Grok
-    // Build, Claude Code, OpenAI Codex, Antigravity or Custom AI. Custom
-    // AI sends the selected text to the provider set in CustomAI
+    // Build, Claude Code, OpenAI Codex, Antigravity, DeepSeek or Custom
+    // AI. Custom AI sends the selected text to the provider set in
+    // CustomAI
     Str translateEngine;
     // model that Claude Code uses for Translate Selection. The AI chat
     // panel uses ClaudeCode.Model
@@ -1249,6 +1254,8 @@ struct Settings {
     AntiGravity antiGravity;
     // settings for an OpenAI-compatible Chat Completions provider
     CustomAI customAI;
+    // DeepSeek translation and chat settings
+    CustomAI deepSeek;
     // appearance of the AI chat sidebar, shared by all backends
     AIChat aiChat;
     // customization options for the ebook UI (EPUB, MOBI, FB2, PDB and

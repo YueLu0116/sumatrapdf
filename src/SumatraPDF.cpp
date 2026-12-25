@@ -11372,6 +11372,10 @@ static LRESULT FrameOnCommand(MainWindow* win, HWND hwnd, UINT msg, WPARAM wp, L
             OnAIChatToggle(win, (int)AIChatBackend::Codex);
             break;
 
+        case CmdAIChatWithDeepSeek:
+            OnAIChatToggle(win, (int)AIChatBackend::DeepSeek);
+            break;
+
         case CmdAIChatWithCustomAPI:
             OnAIChatToggle(win, (int)AIChatBackend::CustomAPI);
             break;

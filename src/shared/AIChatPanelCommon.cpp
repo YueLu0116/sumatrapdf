@@ -43,24 +43,21 @@ AIChatProvider* GetAIChatProvider(int providerId) {
             return GetCodexBuildProvider();
         case AIChatBackend::AntiGravity:
             return GetAntiGravityProvider();
-        case AIChatBackend::CustomAPI:
-            return GetCustomAIProvider();
         default:
-            return nullptr;
+            return GetAPIChatProvider((AIChatBackend)providerId);
     }
 }
 
 // The provider CmdToggleAIChat opens: the one last used in this window, else
-// the first installed CLI (Custom API always counts as installed, so it is
-// skipped). None installed: Claude, whose toggle explains how to install it.
+// the first installed CLI. None installed: Claude, whose toggle explains how to install it.
 static int AIChatProviderToOpen(MainWindow* win) {
     AIChatProvider* last = GetAIChatProvider(win->aiChatProvider);
     if (last && last->IsInstalled()) {
         return win->aiChatProvider;
     }
-    for (int i = 0; i < (int)AIChatBackend::CustomAPI; i++) {
+    for (int i = 0; i < kAIChatProviderCount; i++) {
         AIChatProvider* p = GetAIChatProvider(i);
-        if (p && p->IsInstalled()) {
+        if (p && !p->api && p->IsInstalled()) {
             return i;
         }
     }

@@ -475,6 +475,8 @@ const commandsRaw = [
     "", "removed: CmdFourColumns",
     "CmdToggleAutomaticColumns", "Automatic Columns",
     "CmdConfigureView", "Configure View...",
+
+    "CmdAIChatWithDeepSeek", "DeepSeek Chat...",
 ];
 
 // removed slots are dropped: nothing outside the generators should see them
